@@ -23,15 +23,15 @@ class MemoryTracer:
     Memory tracing utility that uses fake tensors to estimate memory usage.
     """
 
-    def __init__(self, device="cuda", use_fake_tensor=False, log_level=None):
+    def __init__(self, device="musa", use_fake_tensor=False, log_level=None):
         """
         Initialize the MemoryTracer.
 
         Args:
-            device (str): The device to emulate, default is "cuda"
+            device (str): The device to emulate, default is "musa"
             log_level (int, optional): Logging level to use for this tracer
         """
-        assert isinstance(device, str), "device must be a str, like cuda:0"
+        assert isinstance(device, str), "device must be a str, like musa:0"
         self.device = device
         self.mod_tracker = ModTracker()
         self.problematic_ops_mode = ProblematicOpsDispatchMode(log_level=log_level)
@@ -59,7 +59,7 @@ class MemoryTracer:
         self.op_memory = defaultdict(int)
         self.phase_memory = defaultdict(int)
         self.phase_memory_snapshots = defaultdict(lambda: {"before": {}, "after": {}})
-        self.phase_cuda_memory_snapshots = defaultdict(lambda: {"before": {}, "after": {}})  # Store actual CUDA memory per phase
+        self.phase_musa_memory_snapshots = defaultdict(lambda: {"before": {}, "after": {}})  # Store actual MUSA memory per phase
         self.current_phase = "initialization"
 
         self.plugins = []
@@ -180,7 +180,7 @@ class MemoryTracer:
 
     def get_current_memory_allocated(self):
         """Get the current memory allocated during the context manager."""
-        # Convert device_id from numeric keys (0, 1, etc.) to string keys ('cuda:0', 'cuda:1', etc.)
+        # Convert device_id from numeric keys (0, 1, etc.) to string keys ('musa:0', 'musa:1', etc.)
         # to ensure consistent access and avoid KeyError
         current_memory = {}
         for (
@@ -196,34 +196,34 @@ class MemoryTracer:
             )  # Convert bytes to MB
         return current_memory_mb
     
-    def get_cuda_memory_snapshot(self):
+    def get_musa_memory_snapshot(self):
         """
-        Get current CUDA memory statistics for the specified device only.
+        Get current MUSA memory statistics for the specified device only.
         
         Returns:
-            dict: Dictionary with CUDA memory statistics for self.device
+            dict: Dictionary with MUSA memory statistics for self.device
         """
-        if not torch.cuda.is_available():
+        if not torch.musa.is_available():
             return {}
         
         # Only track memory for the device specified in __init__
-        if not self.device.startswith("cuda"):
+        if not self.device.startswith("musa"):
             return {}
         
         snapshot = {}
         device = torch.device(self.device)
         
         # Get device string in consistent format
-        if self.device == "cuda":
-            device_str = f"cuda:{torch.cuda.current_device()}"
+        if self.device == "musa":
+            device_str = f"musa:{torch.musa.current_device()}"
         else:
             device_str = self.device
         
         snapshot[device_str] = {
-            "allocated": torch.cuda.memory_allocated(device) / (1024**2),  # MB
-            "max_allocated": torch.cuda.max_memory_allocated(device) / (1024**2),  # MB
-            "reserved": torch.cuda.memory_reserved(device) / (1024**2),  # MB
-            "max_reserved": torch.cuda.max_memory_reserved(device) / (1024**2),  # MB
+            "allocated": torch.musa.memory_allocated(device) / (1024**2),  # MB
+            "max_allocated": torch.musa.max_memory_allocated(device) / (1024**2),  # MB
+            "reserved": torch.musa.memory_reserved(device) / (1024**2),  # MB
+            "max_reserved": torch.musa.max_memory_reserved(device) / (1024**2),  # MB
         }
         
         return snapshot
@@ -239,9 +239,9 @@ class MemoryTracer:
         # Record memory before entering the phase
         self.phase_memory_snapshots[phase_name]["before"] = self.get_max_memory_allocated()
         
-        # Record actual CUDA memory before entering the phase (if not using fake tensors)
-        if not self.use_fake_tensor and torch.cuda.is_available():
-            self.phase_cuda_memory_snapshots[phase_name]["before"] = self.get_cuda_memory_snapshot()
+        # Record actual MUSA memory before entering the phase (if not using fake tensors)
+        if not self.use_fake_tensor and torch.musa.is_available():
+            self.phase_musa_memory_snapshots[phase_name]["before"] = self.get_musa_memory_snapshot()
 
         prev_phase = self.current_phase
         self.current_phase = phase_name
@@ -254,9 +254,9 @@ class MemoryTracer:
             # Record memory after exiting the phase
             self.phase_memory_snapshots[phase_name]["after"] = self.get_max_memory_allocated()
             
-            # Record actual CUDA memory after exiting the phase (if not using fake tensors)
-            if not self.use_fake_tensor and torch.cuda.is_available():
-                self.phase_cuda_memory_snapshots[phase_name]["after"] = self.get_cuda_memory_snapshot()
+            # Record actual MUSA memory after exiting the phase (if not using fake tensors)
+            if not self.use_fake_tensor and torch.musa.is_available():
+                self.phase_musa_memory_snapshots[phase_name]["after"] = self.get_musa_memory_snapshot()
             
             self.current_phase = prev_phase
             self.memory_dispatch_mode.current_phase = prev_phase
@@ -267,7 +267,7 @@ class MemoryTracer:
 
         Returns:
             dict: Dictionary containing peak memory, per-module memory, and per-phase memory.
-                 When use_fake_tensor=False, also includes actual CUDA memory statistics.
+                 When use_fake_tensor=False, also includes actual MUSA memory statistics.
         """
         stats = {
             "peak_memory": {
@@ -293,25 +293,25 @@ class MemoryTracer:
             "operation_counts": dict(self.op_counts),
         }
         
-        # Add actual CUDA memory statistics when not using fake tensors
-        if not self.use_fake_tensor and torch.cuda.is_available() and self.device.startswith("cuda"):
-            cuda_stats = {}
+        # Add actual MUSA memory statistics when not using fake tensors
+        if not self.use_fake_tensor and torch.musa.is_available() and self.device.startswith("musa"):
+            musa_stats = {}
             
             # Only get stats for the specified device
             device = torch.device(self.device)
             
             # Get device string in consistent format
-            if self.device == "cuda":
-                device_str = f"cuda:{torch.cuda.current_device()}"
+            if self.device == "musa":
+                device_str = f"musa:{torch.musa.current_device()}"
             else:
                 device_str = self.device
             
-            allocated = torch.cuda.memory_allocated(device)
-            max_allocated = torch.cuda.max_memory_allocated(device)
-            reserved = torch.cuda.memory_reserved(device)
-            max_reserved = torch.cuda.max_memory_reserved(device)
+            allocated = torch.musa.memory_allocated(device)
+            max_allocated = torch.musa.max_memory_allocated(device)
+            reserved = torch.musa.memory_reserved(device)
+            max_reserved = torch.musa.max_memory_reserved(device)
             
-            cuda_stats = {
+            musa_stats = {
                 "device": device_str,
                 "allocated": f"{allocated / (1024**2):.2f} MB",
                 "max_allocated": f"{max_allocated / (1024**2):.2f} MB",
@@ -319,17 +319,17 @@ class MemoryTracer:
                 "max_reserved": f"{max_reserved / (1024**2):.2f} MB",
             }
             
-            stats["cuda_memory"] = cuda_stats
+            stats["musa_memory"] = musa_stats
             
-            # Add phase-level CUDA memory snapshots
-            if self.phase_cuda_memory_snapshots:
-                phase_cuda_stats = {}
-                for phase, snapshots in self.phase_cuda_memory_snapshots.items():
-                    phase_cuda_stats[phase] = {
+            # Add phase-level MUSA memory snapshots
+            if self.phase_musa_memory_snapshots:
+                phase_musa_stats = {}
+                for phase, snapshots in self.phase_musa_memory_snapshots.items():
+                    phase_musa_stats[phase] = {
                         "before": snapshots["before"],
                         "after": snapshots["after"]
                     }
-                stats["phase_cuda_memory_snapshots"] = phase_cuda_stats
+                stats["phase_musa_memory_snapshots"] = phase_musa_stats
             
         return stats
 
@@ -382,10 +382,10 @@ class MemoryTracer:
                 after_val = float(after_mem.get(device, "0 MB").split()[0])
                 delta = after_val - before_val
                 
-                # Only show CPU memory if it's >= 100 MB, always show CUDA memory
+                # Only show CPU memory if it's >= 100 MB, always show MUSA memory
                 device_str = str(device)
-                is_cuda = 'cuda' in device_str.lower()
-                if is_cuda or (not is_cuda and (before_val >= 100 or after_val >= 100)):
+                is_musa = 'musa' in device_str.lower()
+                if is_musa or (not is_musa and (before_val >= 100 or after_val >= 100)):
                     rows.append([phase, device_str, f"{before_val:.2f}", f"{after_val:.2f}", f"{delta:.2f}"])
         
         log_memory_table(
@@ -397,10 +397,10 @@ class MemoryTracer:
         )
         
 
-        # --- Phase-level Actual CUDA Memory Statistics (if available) ---
-        if "phase_cuda_memory_snapshots" in stats and stats["phase_cuda_memory_snapshots"]:
+        # --- Phase-level Actual MUSA Memory Statistics (if available) ---
+        if "phase_musa_memory_snapshots" in stats and stats["phase_musa_memory_snapshots"]:
             rows = []
-            for phase, snapshots in stats["phase_cuda_memory_snapshots"].items():
+            for phase, snapshots in stats["phase_musa_memory_snapshots"].items():
                 before_snapshots = snapshots["before"]
                 after_snapshots = snapshots["after"]
                 
@@ -448,7 +448,7 @@ class MemoryTracer:
             if rows:
                 log_memory_table(
                     self.logger,
-                    "Actual CUDA Memory Changes per Phase:",
+                    "Actual MUSA Memory Changes per Phase:",
                     ["Phase", "Device", 
                      "Alloc Before (MB)", "Alloc After (MB)", "Δ Alloc",
                      "Peak Before (MB)", "Peak After (MB)", "Δ Peak", 

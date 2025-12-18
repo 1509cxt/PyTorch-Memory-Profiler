@@ -25,7 +25,7 @@ The plugin is now registered by default with the `MemoryTracer`. When you create
 from memory_profiler import MemoryTracer
 
 # Create memory tracer
-tracer = MemoryTracer(device="cuda")
+tracer = MemoryTracer(device="musa")
 
 # Use tracer context manager (this will automatically apply the Megatron-LM patches)
 with tracer:

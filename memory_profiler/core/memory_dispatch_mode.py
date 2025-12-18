@@ -170,12 +170,12 @@ class MemoryDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
         # TODO: revise this implementation for fake tensor mode
         if isinstance(outputs, torch.Tensor):
             # Always move to cuda since modules.to("cuda") doesn't work for FakeTensor.
-            return outputs.to('cuda') 
+            return outputs.to('musa') 
         elif isinstance(outputs, tuple):
             outputs_mod = []
             for output in outputs:
                 if isinstance(output, torch.Tensor):
-                     outputs_mod.append(output.to('cuda'))
+                     outputs_mod.append(output.to('musa'))
                 else:
                     outputs_mod.append(output)
             return tuple(outputs_mod)

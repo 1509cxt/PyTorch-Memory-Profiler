@@ -143,9 +143,15 @@ index f50af683b..b27c4d7a7 100644
  import torch.distributed
  
 @@ -124,6 +125,10 @@ from .global_vars import (
-     get_tokenizer,
-     get_energy_monitor,
- )
+    destroy_global_vars,
+    get_args,
+    get_signal_handler,
+    get_timers,
+    get_tensorboard_writer,
+    get_wandb_writer,
+    get_one_logger,
+    get_energy_monitor,
+)
 +try:
 +    from memory_profiler import MemoryTracer
 +except ImportError:

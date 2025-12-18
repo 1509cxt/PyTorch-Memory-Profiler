@@ -39,7 +39,7 @@ def initialize_distributed(
     rank = int(os.environ["LOCAL_RANK"])
     world_size = int(os.environ["WORLD_SIZE"])
     # Torch setup for distributed training
-    torch.cuda.set_device(rank)
+    torch.musa.set_device(rank)
     if fake:
         fake_store = FakeStore()
         torch.distributed.init_process_group(
@@ -99,9 +99,9 @@ def silicon_main(args, model_provider_func):
     rank = torch.distributed.get_rank()
 
     gpt_model = model_provider_func()
-    torch.cuda.set_device(rank)
+    torch.musa.set_device(rank)
 
-    device = torch.device("cuda")
+    device = torch.device("musa")
     gpt_model.to(device)
 
     def forward_step_func(data_iterator, model):
@@ -137,10 +137,10 @@ def silicon_main(args, model_provider_func):
         rank = torch.distributed.get_rank()
         if rank == 0:
             print(
-                f"rank {rank} actual current_memory_allocated before forward: {torch.cuda.memory_allocated() / (1024 ** 2):.2f} MB"
+                f"rank {rank} actual current_memory_allocated before forward: {torch.musa.memory_allocated() / (1024 ** 2):.2f} MB"
             )
             print(
-                f"rank {rank} actual max_memory_allocated before forward: {torch.cuda.max_memory_allocated() / (1024 ** 2):.2f} MB"
+                f"rank {rank} actual max_memory_allocated before forward: {torch.musa.max_memory_allocated() / (1024 ** 2):.2f} MB"
             )
 
         forward_backward_func(
@@ -184,15 +184,15 @@ def estimated_main(args, model_provider_func):
 
     # Create memory tracer
     rank = torch.distributed.get_rank()
-    torch.cuda.set_device(rank)
+    torch.musa.set_device(rank)
 
-    estimator = MemoryTracer(device="cuda", use_fake_tensor=False)
+    estimator = MemoryTracer(device="musa", use_fake_tensor=False)
 
     with estimator:
         # Create model and move to CUDA
         with estimator.track_phase("model_creation"):
             gpt_model = model_provider_func()
-            device = torch.device("cuda")
+            device = torch.device("musa")
             gpt_model.to(device)
             optim = Adam(gpt_model.parameters())
 

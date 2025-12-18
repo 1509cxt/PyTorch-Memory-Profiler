@@ -46,13 +46,13 @@ seq_length = 16
 hidden_size = 1024
 num_layers = 16
 vocab_size = 1000
-device = 'cuda'
+device = 'musa'
 dtype = torch.float16
 
 def run_estimation():
     """Run memory estimation test with a minimal model."""
     estimator = MemoryTracer(device=device)
-    torch.set_default_device('cuda:0')
+    torch.set_default_device('musa:0')
 
     # Use fake tensors and track memory
     with estimator:
@@ -61,7 +61,7 @@ def run_estimation():
             hidden_size=hidden_size,
             num_layers=num_layers,
             vocab_size=vocab_size,
-        ).cuda()
+        ).musa()
 
         # Register hooks
         hook_handles = estimator.memory_dispatch_mode.register_hooks_to_module(model)
@@ -105,14 +105,14 @@ def run_estimation():
 
 
 def run_actual():
-    torch.set_default_device('cuda:0')
+    torch.set_default_device('musa:0')
 
     # Create model
     model = SimpleModel(
         hidden_size=hidden_size,
         num_layers=num_layers,
         vocab_size=vocab_size,
-    ).cuda()
+    ).musa()
 
     model = model.to(dtype=torch.float32)
 
@@ -145,5 +145,5 @@ def run_actual():
 
 if __name__ == "__main__":
     run_estimation()
-    torch.cuda.reset_peak_memory_stats() 
+    torch.musa.reset_peak_memory_stats() 
     run_actual()
